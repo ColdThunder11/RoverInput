@@ -45,11 +45,18 @@ void app_main(void)
 #define ROVER_WIFI_STR "OFF"
 #endif
 
+#ifdef CONFIG_ROVER_USB_XBOX
+#define ROVER_XBOX_STR "ON"
+#else
+#define ROVER_XBOX_STR "OFF"
+#endif
+
     ESP_LOGI(
         TAG,
-        "RoverInput ready | transports: USB_CDC=%s, WIFI=%s | watchdog=%dms",
+        "RoverInput ready | transports: USB_CDC=%s, WIFI=%s | XBOX=%s | watchdog=%dms",
         ROVER_USB_CDC_STR,
         ROVER_WIFI_STR,
+        ROVER_XBOX_STR,
         CONFIG_ROVER_WATCHDOG_MS
     );
 

@@ -100,6 +100,21 @@ menu "RoverInput Configuration"
             range 1 10
             default 1
 
+        config ROVER_USB_XBOX
+            bool "Enable Xbox 360 (XInput) USB gamepad interface"
+            default y
+            help
+                Expose a driverless Xbox 360 (XInput) gamepad USB interface
+                (Class=0xFF, SubClass=0x5D, Protocol=0x01) alongside the USB HID
+                keyboard and mouse. Accepts CMD_GAMEPAD (0x06) frames over USB CDC
+                or Wi-Fi TCP.
+
+        config ROVER_XBOX_POLL_INTERVAL_MS
+            int "Xbox 360 XInput polling interval (ms, 4 = 250 Hz standard)"
+            depends on ROVER_USB_XBOX
+            range 1 8
+            default 4
+
         config ROVER_WATCHDOG_MS
             int "Safety watchdog release timeout (ms, 0 = disabled)"
             range 0 10000

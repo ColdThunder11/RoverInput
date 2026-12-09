@@ -221,12 +221,17 @@ static void udp_discovery_task(void *arg)
                     reply,
                     sizeof(reply),
                     "{\"device\":\"RoverInput\",\"ver\":1,\"ip\":\"%s\",\"tcp_port\":%d,"
-                    "\"vid\":\"%04X\",\"pid\":\"%04X\",\"hid_ready\":%s}",
+                    "\"vid\":\"%04X\",\"pid\":\"%04X\",\"hid_ready\":%s,\"xbox\":%s}",
                     s_current_ip,
                     CONFIG_ROVER_WIFI_TCP_PORT,
                     (unsigned)CONFIG_ROVER_USB_VID,
                     (unsigned)CONFIG_ROVER_USB_PID,
-                    rover_usb_hid_is_mounted() ? "true" : "false"
+                    rover_usb_hid_is_mounted() ? "true" : "false",
+#ifdef CONFIG_ROVER_USB_XBOX
+                    "true"
+#else
+                    "false"
+#endif
                 );
                 if (rlen > 0 && (size_t)rlen < sizeof(reply)) {
                     sendto(sock, reply, (size_t)rlen, 0, (struct sockaddr *)&peer, peer_len);

@@ -42,8 +42,19 @@ static void rover_resync(rover_parser_t *parser)
 
 static void rover_decode_frame(const uint8_t raw[ROVER_FRAME_SIZE], rover_frame_t *out)
 {
+    memset(out, 0, sizeof(*out));
     out->cmd = raw[2];
     out->seq = raw[3];
+    if (out->cmd == ROVER_CMD_GAMEPAD) {
+        out->gp_buttons = (uint16_t)((uint16_t)raw[4] | ((uint16_t)raw[5] << 8));
+        out->gp_lt      = raw[6];
+        out->gp_rt      = raw[7];
+        out->gp_lx      = (int16_t)((uint16_t)raw[8]  | ((uint16_t)raw[9]  << 8));
+        out->gp_ly      = (int16_t)((uint16_t)raw[10] | ((uint16_t)raw[11] << 8));
+        out->gp_rx      = (int16_t)((uint16_t)raw[12] | ((uint16_t)raw[13] << 8));
+        out->gp_ry      = (int16_t)((uint16_t)raw[14] | ((uint16_t)raw[15] << 8));
+        return;
+    }
     out->modifiers = raw[4];
     memcpy(out->keys, &raw[5], ROVER_MAX_KEYS);
     out->buttons = raw[11];

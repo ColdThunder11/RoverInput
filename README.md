@@ -2,8 +2,8 @@
 
 **English** | [简体中文](README_CN.md)
 
-Standalone **ESP32-S3 + ESP-IDF v5.5 (TinyUSB)** USB HID keyboard & mouse hardware controller.  
-Plug its `USB/OTG` port into a target host to enumerate driverlessly as a **standard USB Keyboard + 16-bit Relative Mouse & Scroll Wheel**, with compile-time selectable command transports:
+Standalone **ESP32-S3 + ESP-IDF v5.5 (TinyUSB)** USB HID keyboard, mouse & **Xbox 360 (XInput) gamepad** hardware controller.  
+Plug its `USB/OTG` port into a target host to enumerate driverlessly as a **standard USB Keyboard + 16-bit Relative Mouse & Scroll Wheel + Xbox 360 Controller (`CONFIG_ROVER_USB_XBOX=y`, enabled by default)**, with compile-time selectable command transports:
 
 - **Single-cable USB mode (`usb_only`, default)**: Connect only the `USB/OTG` port to expose **HID Keyboard + Mouse + driverless USB CDC-ACM virtual serial port** (`< 0.5 ms` latency, zero Wi-Fi setup).
 - **Pure Wi-Fi wireless mode (`wifi_only`)**: `USB/OTG` exposes **pure HID Keyboard + Mouse only** (no COM port); commands arrive over 2.4 GHz Wi-Fi via a `TCP_NODELAY` socket (`~1–3 ms` latency) with UDP LAN auto-discovery.
@@ -11,9 +11,15 @@ Plug its `USB/OTG` port into a target host to enumerate driverlessly as a **stan
 
 ---
 
-## 1. Hardware Requirements & Wiring
+## 1. Hardware Requirements & Supported MCUs
 
-- **Board**: Any **ESP32-S3** development board with native USB OTG support (e.g., ESP32-S3-DevKitC-1, ESP32-S3-N16R8, Seeed XIAO ESP32S3, etc.).
+- **Supported MCUs (Native USB OTG required)**:
+  | Chip | USB OTG | Wi-Fi | RoverInput Support |
+  | --- | :---: | :---: | --- |
+  | **ESP32-S3** | ✅ Yes | ✅ 2.4 GHz | **Recommended** (USB + Wi-Fi + Xbox XInput) |
+  | **ESP32-S2** | ✅ Yes | ✅ 2.4 GHz | Supported (single-core, USB + Wi-Fi + Xbox) |
+  | **ESP32-P4** | ✅ Yes | ❌ (no onboard Wi-Fi) | USB mode only |
+  | **ESP32-C3 / C5 / C6** | ❌ **No USB OTG** | ✅ | **Not supported for USB HID / Xbox** (hardware only has fixed USB Serial/JTAG, cannot emulate USB HID/XInput devices) |
 - **Dual Type-C ports** (common on ESP32-S3 DevKits):
   - **`UART` / `COM` port**: Connected to the onboard USB-to-UART bridge (CP210x / CH34x). Use this port to **flash firmware and monitor `ESP_LOG` output**.
   - **`USB` / `OTG` port**: Connected directly to the ESP32-S3 native USB peripheral (`GPIO19` / `GPIO20`). **Must be connected to the target host** for USB HID keyboard/mouse emulation (and USB CDC in single-cable mode).
@@ -151,7 +157,9 @@ Run `idf.py menuconfig` → **RoverInput Configuration** to customize any option
 | `ROVER_WIFI_USE_STATIC_IP` | `n` | Use static IPv4 instead of DHCP |
 | `ROVER_USB_VID` / `PID` | `0x303A` / `0x4005` | USB Vendor/Product ID for host auto-detection |
 | `ROVER_HID_POLL_INTERVAL_MS` | `1` | USB HID polling interval (`1 ms = 1000 Hz`) |
-| `ROVER_WATCHDOG_MS` | `500` | Auto-release held keys if idle (`0` to disable) |
+| `ROVER_USB_XBOX` | `y` | Enable driverless Xbox 360 (XInput) USB gamepad interface (`xusb22.sys` / `xpad`) |
+| `ROVER_XBOX_POLL_INTERVAL_MS` | `4` | Xbox 360 XInput polling interval (`4 ms = 250 Hz` standard, down to `1 ms`) |
+| `ROVER_WATCHDOG_MS` | `500` | Auto-release held keys/buttons/sticks if idle (`0` to disable) |
 
 To export a single merged flashable `.bin` (flashable at `0x0` with `esptool`; relative paths are created inside `build/`):
 ```bash
@@ -187,7 +195,7 @@ Every command is a **fixed 18-byte little-endian frame** protected by CRC-8 (pol
 | Byte Offset | Size | Field | Description |
 | :---: | :---: | --- | --- |
 | `0..1` | 2 B | `magic` | Constant `0x52 0x56` (`"RV"`) |
-| `2` | 1 B | `cmd` | `0x01` PING · `0x02` KEY_STATE · `0x03` MOUSE_REL · `0x04` SYNC_STATE · `0x05` RELEASE_ALL |
+| `2` | 1 B | `cmd` | `0x01` PING · `0x02` KEY_STATE · `0x03` MOUSE_REL · `0x04` SYNC_STATE · `0x05` RELEASE_ALL · `0x06` GAMEPAD (Xbox) |
 | `3` | 1 B | `seq` | Sequence number `0..255` |
 | `4` | 1 B | `modifiers` | USB HID modifier bitmask (LCtrl/LShift/LAlt/LGUI/RCtrl/RShift/RAlt/RGUI) |
 | `5..10` | 6 B | `keys[6]` | Standard USB HID Usage IDs (6-key rollover, unused slots `0`) |
@@ -198,6 +206,15 @@ Every command is a **fixed 18-byte little-endian frame** protected by CRC-8 (pol
 | `17` | 1 B | `crc8` | CRC-8 over bytes `0..16` |
 
 `PING (0x01)` replies with a 6-byte ACK: `['R', 'A', cmd, seq, status, crc8]` (`status=0` means USB HID is mounted and ready).
+
+### Xbox 360 Gamepad Frame (`CMD_GAMEPAD = 0x06`)
+Uses the same fixed 18-byte CRC-8 frame with payload bytes `4..16` mapped to standard 16-bit XInput fields:
+- `4..5`: `buttons` (`uint16` LE, standard `XINPUT_GAMEPAD_*` bitmask: DPAD, Start/Back, LS/RS, LB/RB, Guide, A/B/X/Y)
+- `6`: `lt` (`uint8`, `0..255`), `7`: `rt` (`uint8`, `0..255`)
+- `8..9`: `lx`, `10..11`: `ly`, `12..13`: `rx`, `14..15`: `ry` (`int16` LE, `-32768..32767`)
+- `16`: reserved (`0`)
+
+To disable the Xbox interface at compile time, set `CONFIG_ROVER_USB_XBOX=n` via `idf.py menuconfig` or an sdkconfig preset.
 
 ### LAN Auto-Discovery (Wi-Fi Mode)
 When `CONFIG_ROVER_WIFI_DISCOVERY_PORT` (default `9001`) is enabled, sending the UDP broadcast probe `ROVER_DISCOVER_V1` returns a JSON descriptor:
@@ -258,7 +275,8 @@ RoverInput/
     ├── idf_component.yml          # espressif/esp_tinyusb dependency
     ├── Kconfig.projbuild          # menuconfig options
     ├── rover_protocol.h / .c      # 18B binary protocol + CRC8 + resync stream parser
-    ├── rover_usb_hid.h / .c       # TinyUSB composite HID keyboard + 16-bit mouse (+ optional CDC)
+    ├── rover_usb_hid.h / .c       # TinyUSB composite HID keyboard + 16-bit mouse (+ optional CDC & XInput)
+    ├── rover_usb_xinput.h / .c    # Custom TinyUSB Xbox 360 (XInput) class driver (CONFIG_ROVER_USB_XBOX)
     ├── rover_transport_cdc.h / .c # Driverless USB CDC-ACM virtual serial transport
     ├── rover_transport_wifi.h / .c# Wi-Fi STA + static IP + TCP_NODELAY + UDP discovery transport
     └── app_main.c                 # Entry point & safety watchdog

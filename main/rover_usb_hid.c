@@ -14,6 +14,15 @@
 #include "tinyusb.h"
 #include "tusb.h"
 
+#ifdef CONFIG_ROVER_USB_XBOX
+#include "rover_usb_xinput.h"
+#define ROVER_USB_BCD_USB    0x0210U /* USB 2.10 enables MS OS 2.0 BOS descriptor for XUSB10 */
+#define ROVER_USB_BCD_DEVICE 0x0201U
+#else
+#define ROVER_USB_BCD_USB    0x0200U
+#define ROVER_USB_BCD_DEVICE 0x0100U
+#endif
+
 #if CONFIG_ROVER_TRANSPORT_USB_CDC && !CONFIG_TINYUSB_CDC_ENABLED
 #error "CONFIG_ROVER_TRANSPORT_USB_CDC requires CONFIG_TINYUSB_CDC_ENABLED=y (check sdkconfig)"
 #endif
@@ -74,32 +83,40 @@ static const uint8_t s_hid_report_descriptor[] = {
     HID_COLLECTION_END,
 };
 
-#if CONFIG_ROVER_TRANSPORT_USB_CDC
+#ifdef CONFIG_ROVER_TRANSPORT_USB_CDC
 enum {
     ITF_NUM_CDC = 0,
     ITF_NUM_CDC_DATA,
     ITF_NUM_HID,
+#ifdef CONFIG_ROVER_USB_XBOX
+    ITF_NUM_XINPUT,
+#endif
     ITF_NUM_TOTAL
 };
 
-#define EPNUM_CDC_NOTIF  0x81
-#define EPNUM_CDC_OUT    0x02
-#define EPNUM_CDC_IN     0x82
-#define EPNUM_HID        0x83
-
+#define EPNUM_CDC_NOTIF   0x81
+#define EPNUM_CDC_OUT     0x02
+#define EPNUM_CDC_IN      0x82
+#define EPNUM_HID         0x83
+#ifdef CONFIG_ROVER_USB_XBOX
+#define EPNUM_XINPUT_IN   0x84
+#define EPNUM_XINPUT_OUT  0x04
+#define TUSB_DESC_TOTAL_LEN (TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + TUD_HID_DESC_LEN + ROVER_XINPUT_DESC_LEN)
+#else
 #define TUSB_DESC_TOTAL_LEN (TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + TUD_HID_DESC_LEN)
+#endif
 
 static const tusb_desc_device_t s_device_descriptor = {
     .bLength            = sizeof(tusb_desc_device_t),
     .bDescriptorType    = TUSB_DESC_DEVICE,
-    .bcdUSB             = 0x0200,
+    .bcdUSB             = ROVER_USB_BCD_USB,
     .bDeviceClass       = TUSB_CLASS_MISC,
     .bDeviceSubClass    = MISC_SUBCLASS_COMMON,
     .bDeviceProtocol    = MISC_PROTOCOL_IAD,
     .bMaxPacketSize0    = CFG_TUD_ENDPOINT0_SIZE,
     .idVendor           = CONFIG_ROVER_USB_VID,
     .idProduct          = CONFIG_ROVER_USB_PID,
-    .bcdDevice          = 0x0100,
+    .bcdDevice          = ROVER_USB_BCD_DEVICE,
     .iManufacturer      = 0x01,
     .iProduct           = 0x02,
     .iSerialNumber      = 0x03,
@@ -111,6 +128,9 @@ static const uint8_t s_configuration_descriptor[] = {
     TUD_CDC_DESCRIPTOR(ITF_NUM_CDC, 4, EPNUM_CDC_NOTIF, 8, EPNUM_CDC_OUT, EPNUM_CDC_IN, 64),
     TUD_HID_DESCRIPTOR(ITF_NUM_HID, 5, HID_ITF_PROTOCOL_NONE, sizeof(s_hid_report_descriptor),
                        EPNUM_HID, CFG_TUD_HID_EP_BUFSIZE, CONFIG_ROVER_HID_POLL_INTERVAL_MS),
+#ifdef CONFIG_ROVER_USB_XBOX
+    ROVER_XINPUT_DESCRIPTOR(ITF_NUM_XINPUT, 6, EPNUM_XINPUT_IN, EPNUM_XINPUT_OUT, CONFIG_ROVER_XBOX_POLL_INTERVAL_MS),
+#endif
 };
 
 static const char *s_string_descriptors[] = {
@@ -120,27 +140,39 @@ static const char *s_string_descriptors[] = {
     "RV0001",                         /* 3: Serial */
     "RoverInput Control Port",        /* 4: CDC Interface */
     "RoverInput HID Keyboard+Mouse",  /* 5: HID Interface */
+#ifdef CONFIG_ROVER_USB_XBOX
+    "RoverInput Xbox 360 Controller", /* 6: XInput Interface */
+#endif
 };
 #else
 enum {
     ITF_NUM_HID = 0,
+#ifdef CONFIG_ROVER_USB_XBOX
+    ITF_NUM_XINPUT,
+#endif
     ITF_NUM_TOTAL
 };
 
 #define EPNUM_HID            0x81
+#ifdef CONFIG_ROVER_USB_XBOX
+#define EPNUM_XINPUT_IN      0x82
+#define EPNUM_XINPUT_OUT     0x02
+#define TUSB_DESC_TOTAL_LEN  (TUD_CONFIG_DESC_LEN + TUD_HID_DESC_LEN + ROVER_XINPUT_DESC_LEN)
+#else
 #define TUSB_DESC_TOTAL_LEN  (TUD_CONFIG_DESC_LEN + TUD_HID_DESC_LEN)
+#endif
 
 static const tusb_desc_device_t s_device_descriptor = {
     .bLength            = sizeof(tusb_desc_device_t),
     .bDescriptorType    = TUSB_DESC_DEVICE,
-    .bcdUSB             = 0x0200,
+    .bcdUSB             = ROVER_USB_BCD_USB,
     .bDeviceClass       = 0x00,
     .bDeviceSubClass    = 0x00,
     .bDeviceProtocol    = 0x00,
     .bMaxPacketSize0    = CFG_TUD_ENDPOINT0_SIZE,
     .idVendor           = CONFIG_ROVER_USB_VID,
     .idProduct          = CONFIG_ROVER_USB_PID,
-    .bcdDevice          = 0x0100,
+    .bcdDevice          = ROVER_USB_BCD_DEVICE,
     .iManufacturer      = 0x01,
     .iProduct           = 0x02,
     .iSerialNumber      = 0x03,
@@ -151,6 +183,9 @@ static const uint8_t s_configuration_descriptor[] = {
     TUD_CONFIG_DESCRIPTOR(1, ITF_NUM_TOTAL, 0, TUSB_DESC_TOTAL_LEN, TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 100),
     TUD_HID_DESCRIPTOR(ITF_NUM_HID, 4, HID_ITF_PROTOCOL_NONE, sizeof(s_hid_report_descriptor),
                        EPNUM_HID, CFG_TUD_HID_EP_BUFSIZE, CONFIG_ROVER_HID_POLL_INTERVAL_MS),
+#ifdef CONFIG_ROVER_USB_XBOX
+    ROVER_XINPUT_DESCRIPTOR(ITF_NUM_XINPUT, 5, EPNUM_XINPUT_IN, EPNUM_XINPUT_OUT, CONFIG_ROVER_XBOX_POLL_INTERVAL_MS),
+#endif
 };
 
 static const char *s_string_descriptors[] = {
@@ -159,6 +194,9 @@ static const char *s_string_descriptors[] = {
     CONFIG_ROVER_USB_PRODUCT,         /* 2: Product */
     "RV0001",                         /* 3: Serial */
     "RoverInput HID Keyboard+Mouse",  /* 4: HID Interface */
+#ifdef CONFIG_ROVER_USB_XBOX
+    "RoverInput Xbox 360 Controller", /* 5: XInput Interface */
+#endif
 };
 #endif
 
@@ -296,11 +334,16 @@ esp_err_t rover_usb_hid_init(void)
     s_last_activity_ms = now_ms();
     ESP_LOGI(
         TAG,
-        "USB HID initialized (VID=0x%04X PID=0x%04X, poll=%dms, USB_CDC=%s)",
+        "USB HID initialized (VID=0x%04X PID=0x%04X, poll=%dms, USB_CDC=%s, XBOX=%s)",
         CONFIG_ROVER_USB_VID,
         CONFIG_ROVER_USB_PID,
         CONFIG_ROVER_HID_POLL_INTERVAL_MS,
 #ifdef CONFIG_ROVER_TRANSPORT_USB_CDC
+        "ON",
+#else
+        "OFF",
+#endif
+#ifdef CONFIG_ROVER_USB_XBOX
         "ON"
 #else
         "OFF"
@@ -394,11 +437,33 @@ uint8_t rover_usb_hid_apply_frame(const rover_frame_t *frame)
             const uint8_t empty_keys[ROVER_MAX_KEYS] = { 0 };
             bool ok_kbd = send_keyboard_locked(0, empty_keys);
             bool ok_mse = send_mouse_locked(0, 0, 0, 0);
-            if (!ok_kbd || !ok_mse) {
+            bool ok_gp = true;
+#ifdef CONFIG_ROVER_USB_XBOX
+            ok_gp = rover_xinput_release_all();
+#endif
+            if (!ok_kbd || !ok_mse || !ok_gp) {
                 status = ROVER_STATUS_HID_NOT_READY;
             }
             break;
         }
+
+        case ROVER_CMD_GAMEPAD:
+#ifdef CONFIG_ROVER_USB_XBOX
+            if (!rover_xinput_send_report(
+                    frame->gp_buttons,
+                    frame->gp_lt,
+                    frame->gp_rt,
+                    frame->gp_lx,
+                    frame->gp_ly,
+                    frame->gp_rx,
+                    frame->gp_ry
+                )) {
+                status = ROVER_STATUS_HID_NOT_READY;
+            }
+#else
+            status = ROVER_STATUS_UNKNOWN_CMD;
+#endif
+            break;
 
         default:
             status = ROVER_STATUS_UNKNOWN_CMD;
@@ -418,6 +483,9 @@ void rover_usb_hid_release_all(void)
         const uint8_t empty_keys[ROVER_MAX_KEYS] = { 0 };
         send_keyboard_locked(0, empty_keys);
         send_mouse_locked(0, 0, 0, 0);
+#ifdef CONFIG_ROVER_USB_XBOX
+        rover_xinput_release_all();
+#endif
         xSemaphoreGive(s_hid_lock);
     }
 }
@@ -440,6 +508,11 @@ bool rover_usb_hid_has_active_inputs(void)
                 active = true;
             }
         }
+#ifdef CONFIG_ROVER_USB_XBOX
+        if (!active && rover_xinput_has_active_inputs()) {
+            active = true;
+        }
+#endif
         xSemaphoreGive(s_hid_lock);
     }
     return active;

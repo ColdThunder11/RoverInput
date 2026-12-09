@@ -33,6 +33,26 @@ CMD_KEY_STATE = 0x02
 CMD_MOUSE_REL = 0x03
 CMD_SYNC_STATE = 0x04
 CMD_RELEASE_ALL = 0x05
+CMD_GAMEPAD = 0x06
+
+# Standard Xbox 360 (XInput) button bitmasks (matches XINPUT_GAMEPAD_*)
+XBOX_BUTTON_BITS: dict[str, int] = {
+    "up": 0x0001, "dpad_up": 0x0001,
+    "down": 0x0002, "dpad_down": 0x0002,
+    "left": 0x0004, "dpad_left": 0x0004,
+    "right": 0x0008, "dpad_right": 0x0008,
+    "start": 0x0010, "menu": 0x0010,
+    "back": 0x0020, "view": 0x0020,
+    "ls": 0x0040, "l3": 0x0040, "left_thumb": 0x0040,
+    "rs": 0x0080, "r3": 0x0080, "right_thumb": 0x0080,
+    "lb": 0x0100, "left_shoulder": 0x0100,
+    "rb": 0x0200, "right_shoulder": 0x0200,
+    "guide": 0x0400, "xbox": 0x0400,
+    "a": 0x1000,
+    "b": 0x2000,
+    "x": 0x4000,
+    "y": 0x8000,
+}
 
 # USB HID modifier bitmasks (Keyboard Boot / 6KRO standard)
 HID_MODIFIERS: dict[str, int] = {
@@ -145,6 +165,48 @@ def pack_frame(
     return body + bytes([crc8(body)])
 
 
+def encode_xbox_buttons(buttons: Iterable[str]) -> int:
+    mask = 0
+    for raw in buttons:
+        mask |= XBOX_BUTTON_BITS.get(raw.strip().lower(), 0)
+    return mask & 0xFFFF
+
+
+def pack_gamepad_frame(
+    *,
+    seq: int = 0,
+    buttons: int = 0,
+    lt: int = 0,
+    rt: int = 0,
+    lx: int = 0,
+    ly: int = 0,
+    rx: int = 0,
+    ry: int = 0,
+) -> bytes:
+    """Pack one 18-byte CMD_GAMEPAD (0x06) Xbox 360 XInput frame with trailing CRC-8."""
+    clt = max(0, min(255, int(lt)))
+    crt = max(0, min(255, int(rt)))
+    clx = max(-32768, min(32767, int(lx)))
+    cly = max(-32768, min(32767, int(ly)))
+    crx = max(-32768, min(32767, int(rx)))
+    cry = max(-32768, min(32767, int(ry)))
+    body = struct.pack(
+        "<2sBBHBBhhhhB",
+        MAGIC_REQ,
+        CMD_GAMEPAD,
+        seq & 0xFF,
+        buttons & 0xFFFF,
+        clt,
+        crt,
+        clx,
+        cly,
+        crx,
+        cry,
+        0,
+    )
+    return body + bytes([crc8(body)])
+
+
 def unpack_ack(raw: bytes) -> tuple[int, int, int]:
     """Validate and decode a 6-byte RoverInput ACK -> (cmd, seq, status)."""
     if len(raw) != ACK_SIZE or raw[:2] != MAGIC_ACK:
@@ -230,6 +292,31 @@ class RoverClient:
             )
         )
 
+    def set_gamepad(
+        self,
+        *,
+        buttons: Iterable[str] | int = (),
+        lt: int = 0,
+        rt: int = 0,
+        lx: int = 0,
+        ly: int = 0,
+        rx: int = 0,
+        ry: int = 0,
+    ) -> None:
+        btn_mask = int(buttons) if isinstance(buttons, int) else encode_xbox_buttons(buttons)
+        self._write(
+            pack_gamepad_frame(
+                seq=self._next_seq(),
+                buttons=btn_mask,
+                lt=lt,
+                rt=rt,
+                lx=lx,
+                ly=ly,
+                rx=rx,
+                ry=ry,
+            )
+        )
+
     def release_all(self) -> None:
         self._write(pack_frame(CMD_RELEASE_ALL, seq=self._next_seq()))
 
@@ -263,19 +350,28 @@ def _run_self_test() -> None:
     dx, dy, wheel = struct.unpack_from("<hhb", frame, 12)
     assert (dx, dy, wheel) == (1200, -350, 2)
 
+    gp_mask = encode_xbox_buttons(["a", "rb", "dpad_up"])
+    assert gp_mask == (0x1000 | 0x0200 | 0x0001)
+    gp_frame = pack_gamepad_frame(seq=9, buttons=gp_mask, lt=128, rt=255, lx=-16000, ly=32000, rx=1234, ry=-5678)
+    assert len(gp_frame) == FRAME_SIZE
+    assert gp_frame[:2] == MAGIC_REQ and gp_frame[2] == CMD_GAMEPAD
+    assert crc8(gp_frame[:-1]) == gp_frame[-1]
+    assert struct.unpack_from("<HBBhhhh", gp_frame, 4) == (gp_mask, 128, 255, -16000, 32000, 1234, -5678)
+
     ack_body = bytes([ord("R"), ord("A"), CMD_PING, 7, 0])
     ack = ack_body + bytes([crc8(ack_body)])
     assert unpack_ack(ack) == (CMD_PING, 7, 0)
-    print(f"[OK] RoverInput protocol self-test passed (frame={FRAME_SIZE}B, sample={frame.hex()})")
+    print(f"[OK] RoverInput protocol self-test passed (frame={FRAME_SIZE}B, kbd/mse={frame.hex()}, xbox={gp_frame.hex()})")
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="RoverInput ESP32-S3 HID test client")
+    parser = argparse.ArgumentParser(description="RoverInput ESP32-S3 HID + Xbox XInput test client")
     parser.add_argument("--self-test", action="store_true", help="Run offline protocol encoding/CRC verification")
     parser.add_argument("--serial", help="USB CDC COM port, e.g. COM8")
     parser.add_argument("--host", help="Wi-Fi TCP IP address, e.g. 192.168.1.200")
     parser.add_argument("--port", type=int, default=9000, help="Wi-Fi TCP port (default: 9000)")
     parser.add_argument("--demo", action="store_true", help="Send a safe small mouse square + ping test")
+    parser.add_argument("--xbox-demo", action="store_true", help="Send a short Xbox 360 stick + button test")
     args = parser.parse_args(argv)
 
     if args.self_test:
@@ -292,6 +388,14 @@ def main(argv: list[str] | None = None) -> int:
                 time.sleep(0.12)
             client.release_all()
             print("Demo complete.")
+        if args.xbox_demo:
+            print("Running Xbox 360 XInput demo (left stick sweep + A button pulse)...")
+            client.set_gamepad(buttons=["a"], rt=200, lx=24000, ly=12000)
+            time.sleep(0.25)
+            client.set_gamepad(buttons=[], lt=180, rx=-24000, ry=-12000)
+            time.sleep(0.25)
+            client.release_all()
+            print("Xbox demo complete.")
     return 0
 
 

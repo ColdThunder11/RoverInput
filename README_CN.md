@@ -2,8 +2,8 @@
 
 [English](README.md) | **简体中文**
 
-基于 **ESP32-S3 + ESP-IDF v5.5 (TinyUSB)** 的独立硬件 USB HID 键鼠控制器。  
-将开发板的 `USB/OTG` 口插入目标主机即可免驱识别为**标准 USB 键盘 + 16-bit 相对鼠标与滚轮**，并通过编译配置自由选择指令传输方式：
+基于 **ESP32-S3 + ESP-IDF v5.5 (TinyUSB)** 的独立硬件 USB HID 键鼠与 **Xbox 360 (XInput) 手柄** 控制器。  
+将开发板的 `USB/OTG` 口插入目标主机即可免驱识别为**标准 USB 键盘 + 16-bit 相对鼠标与滚轮 + Xbox 360 手柄（`CONFIG_ROVER_USB_XBOX=y`，默认开启）**，并通过编译配置自由选择指令传输方式：
 
 - **单线 USB 模式（`usb_only`，默认）**：仅插 `USB/OTG` 一根线，同时枚举为 **HID 键盘+鼠标 + 免驱 USB CDC 虚拟串口**，延迟 `< 0.5 ms`，无需配置 Wi-Fi。
 - **纯 Wi-Fi 无线模式（`wifi_only`）**：`USB/OTG` 口仅枚举为**纯净的 HID 键盘+鼠标**（不暴露 COM 口），通过 2.4 GHz Wi-Fi + `TCP_NODELAY` 接收局域网控制指令（延迟 `~1–3 ms`），支持 UDP 局域网自动发现。
@@ -11,9 +11,15 @@
 
 ---
 
-## 1. 硬件要求与接线说明
+## 1. 硬件支持范围与接线说明
 
-- **开发板**：任意带原生 USB OTG 的 **ESP32-S3** 开发板（如 ESP32-S3-DevKitC-1、ESP32-S3-N16R8、Seeed XIAO ESP32S3 等）。
+- **支持芯片一览（必须具备原生 USB OTG 外设）**：
+  | 芯片型号 | 原生 USB OTG | Wi-Fi | RoverInput 支持情况 |
+  | --- | :---: | :---: | --- |
+  | **ESP32-S3** | ✅ 支持 | ✅ 2.4 GHz | **推荐**（完整支持 USB 键鼠/Xbox 手柄 + Wi-Fi） |
+  | **ESP32-S2** | ✅ 支持 | ✅ 2.4 GHz | 支持（单核，支持 USB + Wi-Fi + Xbox） |
+  | **ESP32-P4** | ✅ 支持 | ❌（无板载 Wi-Fi） | 仅支持 USB 模式 |
+  | **ESP32-C3 / C5 / C6** | ❌ **无 USB OTG** | ✅ | **不支持 USB 键鼠/手柄**（硬件仅带固定功能 USB Serial/JTAG，无法运行 TinyUSB 设备栈） |
 - **双 Type-C 接口说明**（常见 ESP32-S3 开发板）：
   - **`UART` / `COM` 口**：连接板载 USB 转串口芯片（CP210x / CH34x），用于**烧录固件和查看 `ESP_LOG` 串口日志**。
   - **`USB` / `OTG` 口**：直连 ESP32-S3 原生 USB 外设（`GPIO19` / `GPIO20`），**必须插这个口**才能向目标主机模拟 USB 键盘与鼠标（以及单线模式下的 USB CDC 串口）。
@@ -151,7 +157,9 @@ idf.py -p COMx flash monitor
 | `ROVER_WIFI_USE_STATIC_IP` | `n` | 是否启用静态 IPv4 替代 DHCP |
 | `ROVER_USB_VID` / `PID` | `0x303A` / `0x4005` | USB 设备 VID/PID，用于主机客户端自动识别与防误拦截 |
 | `ROVER_HID_POLL_INTERVAL_MS` | `1` | USB HID 轮询间隔（`1 ms = 1000 Hz`） |
-| `ROVER_WATCHDOG_MS` | `500` | 防卡键看门狗超时毫秒数（`0` 表示关闭） |
+| `ROVER_USB_XBOX` | `y` | 是否启用免驱 Xbox 360 (XInput) 手柄 USB 接口（Windows `xusb22.sys` / Linux `xpad`） |
+| `ROVER_XBOX_POLL_INTERVAL_MS` | `4` | Xbox 360 手柄轮询间隔（默认 `4 ms = 250 Hz` 标准值，可调至 `1 ms`） |
+| `ROVER_WATCHDOG_MS` | `500` | 防卡键/卡摇杆看门狗超时毫秒数（`0` 表示关闭） |
 
 导出可直接烧录到 `0x0` 的合并单文件 `.bin`（相对路径默认生成在 `build/` 目录下）：
 ```bash
@@ -187,7 +195,7 @@ idf.py merge-bin -o RoverInput-esp32s3-merged.bin
 | 字节偏移 | 长度 | 字段 | 说明 |
 | :---: | :---: | --- | --- |
 | `0..1` | 2 B | `magic` | 固定 `0x52 0x56` (`"RV"`) |
-| `2` | 1 B | `cmd` | `0x01` PING · `0x02` KEY_STATE · `0x03` MOUSE_REL · `0x04` SYNC_STATE · `0x05` RELEASE_ALL |
+| `2` | 1 B | `cmd` | `0x01` PING · `0x02` KEY_STATE · `0x03` MOUSE_REL · `0x04` SYNC_STATE · `0x05` RELEASE_ALL · `0x06` GAMEPAD（Xbox 手柄） |
 | `3` | 1 B | `seq` | 序列号 `0..255` |
 | `4` | 1 B | `modifiers` | USB HID 修饰键位掩码（LCtrl/LShift/LAlt/LGUI/RCtrl/RShift/RAlt/RGUI） |
 | `5..10` | 6 B | `keys[6]` | 标准 USB HID Usage ID（6-key rollover，空位填 `0`） |
@@ -198,6 +206,15 @@ idf.py merge-bin -o RoverInput-esp32s3-merged.bin
 | `17` | 1 B | `crc8` | 前 17 字节的 CRC-8 |
 
 `PING (0x01)` 会返回 6 字节 ACK：`['R', 'A', cmd, seq, status, crc8]`（`status=0` 表示 USB HID 已挂载就绪）。
+
+### Xbox 360 手柄指令帧（`CMD_GAMEPAD = 0x06`）
+复用同样的 18 字节 CRC-8 定长帧，将字节 `4..16` 映射为完整 16-bit XInput 手柄状态：
+- `4..5`：`buttons`（`uint16` 小端，标准 `XINPUT_GAMEPAD_*` 位掩码：十字键、Start/Back、LS/RS、LB/RB、Guide、A/B/X/Y）
+- `6`：`lt`（`uint8`，`0..255`），`7`：`rt`（`uint8`，`0..255`）
+- `8..9`：`lx`、`10..11`：`ly`、`12..13`：`rx`、`14..15`：`ry`（`int16` 小端，`-32768..32767`）
+- `16`：保留（`0`）
+
+如需关闭 Xbox 手柄接口仅保留键鼠，在 `idf.py menuconfig` 或配置片段中设置 `CONFIG_ROVER_USB_XBOX=n` 即可。
 
 ### 局域网自动发现（Wi-Fi 模式）
 启用 `CONFIG_ROVER_WIFI_DISCOVERY_PORT`（默认 `9001`）后，客户端向局域网发送 UDP 广播探针 `ROVER_DISCOVER_V1` 即可收到 JSON 应答：
@@ -258,7 +275,8 @@ RoverInput/
     ├── idf_component.yml          # espressif/esp_tinyusb 依赖声明
     ├── Kconfig.projbuild          # menuconfig 全部可配置项
     ├── rover_protocol.h / .c      # 18B 二进制协议 + CRC8 + 流式重同步解析器
-    ├── rover_usb_hid.h / .c       # TinyUSB 复合 HID 键盘 + 16-bit 相对鼠标（条件拼接 CDC 描述符）
+    ├── rover_usb_hid.h / .c       # TinyUSB 复合 HID 键盘 + 16-bit 相对鼠标（条件拼接 CDC 与 Xbox XInput 描述符）
+    ├── rover_usb_xinput.h / .c    # 自定义 TinyUSB Xbox 360 (XInput) 类驱动（CONFIG_ROVER_USB_XBOX）
     ├── rover_transport_cdc.h / .c # 免驱 USB CDC 虚拟串口接收通道
     ├── rover_transport_wifi.h / .c# Wi-Fi STA + 静态 IP + TCP_NODELAY + UDP 自动发现通道
     └── app_main.c                 # 主入口与安全看门狗

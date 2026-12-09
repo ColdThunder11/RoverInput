@@ -4,6 +4,10 @@ set(ROVER_SRCS
     "rover_usb_hid.c"
 )
 
+if(CONFIG_ROVER_USB_XBOX)
+    list(APPEND ROVER_SRCS "rover_usb_xinput.c")
+endif()
+
 if(CONFIG_ROVER_TRANSPORT_USB_CDC)
     list(APPEND ROVER_SRCS "rover_transport_cdc.c")
 endif()

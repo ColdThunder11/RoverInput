@@ -23,6 +23,7 @@ typedef enum {
     ROVER_CMD_MOUSE_REL   = 0x03,
     ROVER_CMD_SYNC_STATE  = 0x04,
     ROVER_CMD_RELEASE_ALL = 0x05,
+    ROVER_CMD_GAMEPAD     = 0x06,
 } rover_cmd_t;
 
 typedef enum {
@@ -32,14 +33,23 @@ typedef enum {
 } rover_status_t;
 
 typedef struct {
-    uint8_t cmd;
-    uint8_t seq;
-    uint8_t modifiers;
-    uint8_t keys[ROVER_MAX_KEYS];
-    uint8_t buttons;
-    int16_t dx;
-    int16_t dy;
-    int8_t  wheel;
+    uint8_t  cmd;
+    uint8_t  seq;
+    /* Keyboard + Mouse fields (CMD_KEY_STATE / CMD_MOUSE_REL / CMD_SYNC_STATE) */
+    uint8_t  modifiers;
+    uint8_t  keys[ROVER_MAX_KEYS];
+    uint8_t  buttons;
+    int16_t  dx;
+    int16_t  dy;
+    int8_t   wheel;
+    /* Xbox 360 XInput Gamepad fields (CMD_GAMEPAD, mapped onto same 13B payload) */
+    uint16_t gp_buttons;
+    uint8_t  gp_lt;
+    uint8_t  gp_rt;
+    int16_t  gp_lx;
+    int16_t  gp_ly;
+    int16_t  gp_rx;
+    int16_t  gp_ry;
 } rover_frame_t;
 
 typedef void (*rover_frame_handler_t)(const rover_frame_t *frame, void *user_ctx);
