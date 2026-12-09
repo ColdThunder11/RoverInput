@@ -274,6 +274,7 @@ RoverInput/
 ├── assets/
 │   └── banner.jpg                 # README 封面图
 ├── CMakeLists.txt                 # ESP-IDF 工程入口（启用 MINIMAL_BUILD）
+├── LICENSE                        # MIT 开源许可证
 ├── README.md                      # 英文文档（默认）
 ├── README_CN.md                   # 简体中文文档
 ├── sdkconfig.defaults             # 公共基础默认配置（240MHz, 1000Hz FreeRTOS, 默认开启 Xbox）
@@ -296,3 +297,10 @@ RoverInput/
     ├── rover_transport_wifi.h / .c# Wi-Fi STA + 静态 IP + TCP_NODELAY + UDP 自动发现通道
     └── app_main.c                 # 主入口与安全看门狗
 ```
+
+---
+
+## 9. 开源许可证
+
+本项目采用 [MIT License](LICENSE) 开源许可协议。
+
