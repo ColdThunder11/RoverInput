@@ -2,7 +2,11 @@
 
 **English** | [简体中文](README_CN.md)
 
-Standalone **ESP32-S3 + ESP-IDF v5.5 (TinyUSB)** USB HID keyboard, mouse & **Xbox 360 (XInput) gamepad** hardware controller.  
+<p align="center">
+  <img src="assets/banner.jpg" alt="RoverInput — Keyboard, Mouse & Xbox Gamepad Hardware Controller" width="100%" />
+</p>
+
+Standalone **ESP32-S3 + ESP-IDF v5.5 (TinyUSB)** USB HID keyboard, mouse & **Xbox 360 (XInput) gamepad** hardware controller, built specifically as the hardware input companion for the **[Lumine2 fork](https://github.com/ColdThunder11/Lumine2)** (and usable standalone with any host via its 18-byte binary protocol).  
 Plug its `USB/OTG` port into a target host to enumerate driverlessly as a **standard USB Keyboard + 16-bit Relative Mouse & Scroll Wheel + Xbox 360 Controller (`CONFIG_ROVER_USB_XBOX=y`, enabled by default)**, with compile-time selectable command transports:
 
 - **Single-cable USB mode (`usb_only`, default)**: Connect only the `USB/OTG` port to expose **HID Keyboard + Mouse + driverless USB CDC-ACM virtual serial port** (`< 0.5 ms` latency, zero Wi-Fi setup).
@@ -18,8 +22,6 @@ Plug its `USB/OTG` port into a target host to enumerate driverlessly as a **stan
   | --- | :---: | :---: | --- |
   | **ESP32-S3** | ✅ Yes | ✅ 2.4 GHz | **Recommended** (USB + Wi-Fi + Xbox XInput) |
   | **ESP32-S2** | ✅ Yes | ✅ 2.4 GHz | Supported (single-core, USB + Wi-Fi + Xbox) |
-  | **ESP32-P4** | ✅ Yes | ❌ (no onboard Wi-Fi) | USB mode only |
-  | **ESP32-C3 / C5 / C6** | ❌ **No USB OTG** | ✅ | **Not supported for USB HID / Xbox** (hardware only has fixed USB Serial/JTAG, cannot emulate USB HID/XInput devices) |
 - **Dual Type-C ports** (common on ESP32-S3 DevKits):
   - **`UART` / `COM` port**: Connected to the onboard USB-to-UART bridge (CP210x / CH34x). Use this port to **flash firmware and monitor `ESP_LOG` output**.
   - **`USB` / `OTG` port**: Connected directly to the ESP32-S3 native USB peripheral (`GPIO19` / `GPIO20`). **Must be connected to the target host** for USB HID keyboard/mouse emulation (and USB CDC in single-cable mode).
@@ -32,15 +34,20 @@ Plug its `USB/OTG` port into a target host to enumerate driverlessly as a **stan
 
 If you only need **Single-cable USB mode (`usb_only`)**, you do **not** need to install ESP-IDF locally:
 
-1. Download `RoverInput-esp32s3-usb_only-merged.bin` from [GitHub Releases](../../releases) or a **GitHub Actions** workflow run artifact.
+1. Download the merged image for your chip from [GitHub Releases](../../releases) or a **GitHub Actions** workflow run artifact:
+   - **ESP32-S3**: `RoverInput-esp32s3-usb_only-merged.bin`
+   - **ESP32-S2**: `RoverInput-esp32s2-usb_only-merged.bin`
 2. Connect the board's `UART` port and flash at offset **`0x0`** using either:
    - **CLI (`esptool`)**:
      ```bash
      pip install esptool
+     # ESP32-S3
      esptool.py --chip esp32s3 --port COMx --baud 460800 write_flash 0x0 RoverInput-esp32s3-usb_only-merged.bin
+     # ESP32-S2
+     esptool.py --chip esp32s2 --port COMx --baud 460800 write_flash 0x0 RoverInput-esp32s2-usb_only-merged.bin
      ```
      *(Replace `COMx` with `/dev/ttyUSB0` or `/dev/cu.usbserial-*` on Linux/macOS.)*
-   - **Browser**: Use [ESP Web Tool / Espressif Launchpad](https://espressif.github.io/esptool-js/) in Chrome/Edge, select flash address **`0x0`**, and upload the merged `.bin`.
+   - **Browser**: Use [ESP Web Tool / Espressif Launchpad](https://espressif.github.io/esptool-js/) in Chrome/Edge, select flash address **`0x0`**, and upload the merged `.bin` for your chip.
 
 > **Note on Wi-Fi builds**: Because Wi-Fi SSID & password are compiled into the firmware via your local `sdkconfig.wifi.local`, Wi-Fi (`wifi_only` / `dual`) firmware should be built locally using the guide below.
 
@@ -57,7 +64,7 @@ If you only need **Single-cable USB mode (`usb_only`)**, you do **not** need to 
   ```bash
   git clone -b v5.5 --recursive https://github.com/espressif/esp-idf.git ~/esp/esp-idf
   cd ~/esp/esp-idf
-  ./install.sh esp32s3
+  ./install.sh esp32s3,esp32s2
   source ~/esp/esp-idf/export.sh
   ```
 
@@ -68,14 +75,17 @@ cd RoverInput
 ```
 
 > First build will automatically fetch `espressif/esp_tinyusb` (`^1.7.0`) from the Espressif Component Registry. Make sure you have internet access during the first configure step.
+>
+> **Selecting MCU target (`esp32s3` vs `esp32s2`)**: Target-specific defaults (`sdkconfig.defaults.esp32s3` and `sdkconfig.defaults.esp32s2`) are auto-loaded by ESP-IDF based on `set-target`. Simply replace `esp32s3` with `esp32s2` in any build command below to compile for **ESP32-S2**.
 
 ### 3.2 Preset A: Single-Cable USB/OTG Mode (`usb_only`, Default)
 
-Exposes **HID Keyboard + 16-bit Mouse + driverless USB CDC serial port** over one `USB/OTG` cable:
+Exposes **HID Keyboard + 16-bit Mouse + Xbox 360 Controller + driverless USB CDC serial port** over one `USB/OTG` cable:
 
 **Windows (ESP-IDF PowerShell):**
 ```powershell
 Remove-Item -ErrorAction SilentlyContinue sdkconfig, sdkconfig.old
+# Change esp32s3 -> esp32s2 if building for ESP32-S2
 idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.usb_only" set-target esp32s3
 idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.usb_only" build
 idf.py -p COMx flash monitor
@@ -84,6 +94,7 @@ idf.py -p COMx flash monitor
 **Linux / macOS:**
 ```bash
 rm -f sdkconfig sdkconfig.old
+# Change esp32s3 -> esp32s2 if building for ESP32-S2
 idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.usb_only" set-target esp32s3
 idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.usb_only" build
 idf.py -p /dev/ttyUSB0 flash monitor
@@ -176,9 +187,9 @@ idf.py merge-bin -o RoverInput-esp32s3-merged.bin
 This repository includes [`.github/workflows/build.yml`](.github/workflows/build.yml) for automated testing, firmware compilation, and release publishing:
 
 - **`protocol-test`**: Runs `python3 scripts/test_rover_input.py --self-test` on Ubuntu for every push and PR.
-- **`build-firmware`**: Uses the official `espressif/idf:v5.5` Docker image to compile all 3 ESP32-S3 presets in parallel (`usb_only`, `wifi_only`, `dual` — using a temporary placeholder SSID for Wi-Fi presets so the full Wi-Fi + lwIP stack is linked and size-checked), prints flash/RAM usage via `idf.py size`, generates a merged `0x0`-flashable binary via `idf.py merge-bin` + `SHA256SUMS`, and uploads artifacts (retained 30 days).
-- **Manual trigger (`workflow_dispatch`)**: Trigger from the GitHub **Actions** tab and optionally filter by `preset` (`all`, `usb_only`, `wifi_only`, or `dual`).
-- **Automated Releases**: Push any `v*` tag to automatically publish the ready-to-flash `RoverInput-esp32s3-usb_only-merged.bin` and `SHA256SUMS.txt` to GitHub Releases:
+- **`build-firmware`**: Uses the official `espressif/idf:v5.5` Docker image to compile all **6 combinations** (`esp32s3` & `esp32s2` × `usb_only` / `wifi_only` / `dual` — using a temporary placeholder SSID for Wi-Fi presets so the full Wi-Fi + lwIP stack is linked and size-checked), prints flash/RAM usage via `idf.py size`, generates merged `0x0`-flashable binaries via `idf.py merge-bin` + `SHA256SUMS`, and uploads artifacts (retained 30 days).
+- **Manual trigger (`workflow_dispatch`)**: Trigger from the GitHub **Actions** tab and optionally filter by `target` (`all`, `esp32s3`, `esp32s2`) and `preset` (`all`, `usb_only`, `wifi_only`, `dual`).
+- **Automated Releases**: Push any `v*` tag to automatically publish ready-to-flash `RoverInput-esp32s3-usb_only-merged.bin`, `RoverInput-esp32s2-usb_only-merged.bin`, and `SHA256SUMS.txt` to GitHub Releases:
   ```bash
   git tag v1.0.0
   git push origin v1.0.0
@@ -221,7 +232,7 @@ When `CONFIG_ROVER_WIFI_DISCOVERY_PORT` (default `9001`) is enabled, sending the
 ```json
 {"device":"RoverInput","ver":1,"ip":"192.168.1.200","tcp_port":9000,"vid":"303A","pid":"4005","hid_ready":true}
 ```
-Host clients (such as Lumine 2 with `--input-method rover_net`) use this to auto-discover the node without a hardcoded IP.
+Host clients (such as the [Lumine2 fork](https://github.com/ColdThunder11/Lumine2) with `--input-method rover_net`) use this to auto-discover the node without a hardcoded IP.
 
 ### Anti-Stuck-Key Safety Watchdog
 - **USB CDC disconnect (`DTR=0`)**, **TCP disconnect**, or **Wi-Fi drop**: immediately releases all held keys and mouse buttons.
@@ -260,10 +271,14 @@ RoverInput/
 ├── .github/
 │   └── workflows/
 │       └── build.yml              # GitHub Actions CI, matrix firmware build & tag release
+├── assets/
+│   └── banner.jpg                 # README banner image
 ├── CMakeLists.txt                 # ESP-IDF project entry (MINIMAL_BUILD ON)
 ├── README.md                      # English documentation (default)
 ├── README_CN.md                   # 简体中文文档
-├── sdkconfig.defaults             # Base defaults (ESP32-S3, 240 MHz, 1000 Hz FreeRTOS)
+├── sdkconfig.defaults             # Shared base defaults (240 MHz, 1000 Hz FreeRTOS, Xbox XInput ON)
+├── sdkconfig.defaults.esp32s3     # Auto-loaded ESP32-S3 target defaults
+├── sdkconfig.defaults.esp32s2     # Auto-loaded ESP32-S2 target defaults (single-core)
 ├── sdkconfig.usb_only             # Preset: single-cable USB/OTG (HID + CDC)
 ├── sdkconfig.wifi_only            # Preset: pure Wi-Fi wireless (pure HID)
 ├── sdkconfig.dual                 # Preset: dual-transport (USB CDC + Wi-Fi)

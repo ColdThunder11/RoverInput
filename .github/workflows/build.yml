@@ -10,6 +10,15 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      target:
+        description: "MCU target to build (all / esp32s3 / esp32s2)"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - esp32s3
+          - esp32s2
       preset:
         description: "Firmware preset to build (all / usb_only / wifi_only / dual)"
         required: false
@@ -42,7 +51,7 @@ jobs:
         run: python3 scripts/test_rover_input.py --self-test
 
   build-firmware:
-    name: Build ESP32-S3 (${{ matrix.preset }})
+    name: Build ${{ matrix.target }} (${{ matrix.preset }})
     runs-on: ubuntu-latest
     container:
       image: espressif/idf:v5.5
@@ -50,22 +59,39 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - preset: usb_only
+          - target: esp32s3
+            preset: usb_only
             sdkconfig_defaults: "sdkconfig.defaults;sdkconfig.usb_only"
             needs_wifi_placeholder: false
-          - preset: wifi_only
+          - target: esp32s3
+            preset: wifi_only
             sdkconfig_defaults: "sdkconfig.defaults;sdkconfig.wifi_only"
             needs_wifi_placeholder: true
-          - preset: dual
+          - target: esp32s3
+            preset: dual
+            sdkconfig_defaults: "sdkconfig.defaults;sdkconfig.dual"
+            needs_wifi_placeholder: true
+          - target: esp32s2
+            preset: usb_only
+            sdkconfig_defaults: "sdkconfig.defaults;sdkconfig.usb_only"
+            needs_wifi_placeholder: false
+          - target: esp32s2
+            preset: wifi_only
+            sdkconfig_defaults: "sdkconfig.defaults;sdkconfig.wifi_only"
+            needs_wifi_placeholder: true
+          - target: esp32s2
+            preset: dual
             sdkconfig_defaults: "sdkconfig.defaults;sdkconfig.dual"
             needs_wifi_placeholder: true
     steps:
-      - name: Check preset filter
+      - name: Check target & preset filter
         id: filter
         shell: bash
         run: |
-          SELECTED="${{ github.event.inputs.preset || 'all' }}"
-          if [[ "$SELECTED" == "all" || "$SELECTED" == "${{ matrix.preset }}" ]]; then
+          SELECTED_TARGET="${{ github.event.inputs.target || 'all' }}"
+          SELECTED_PRESET="${{ github.event.inputs.preset || 'all' }}"
+          if [[ ("$SELECTED_TARGET" == "all" || "$SELECTED_TARGET" == "${{ matrix.target }}") \
+             && ("$SELECTED_PRESET" == "all" || "$SELECTED_PRESET" == "${{ matrix.preset }}") ]]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -80,7 +106,7 @@ jobs:
         shell: bash
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Build ESP32-S3 firmware (${{ matrix.preset }})
+      - name: Build ${{ matrix.target }} firmware (${{ matrix.preset }})
         if: steps.filter.outputs.run == 'true'
         shell: bash
         run: |
@@ -96,7 +122,7 @@ jobs:
               > sdkconfig.ci_wifi
             DEFAULTS="${DEFAULTS};sdkconfig.ci_wifi"
           fi
-          idf.py -DSDKCONFIG_DEFAULTS="${DEFAULTS}" set-target esp32s3
+          idf.py -DSDKCONFIG_DEFAULTS="${DEFAULTS}" set-target "${{ matrix.target }}"
           idf.py -DSDKCONFIG_DEFAULTS="${DEFAULTS}" build
           idf.py size
 
@@ -106,17 +132,17 @@ jobs:
         run: |
           set -euo pipefail
           source /opt/esp/idf/export.sh
-          OUT_DIR="$(pwd)/dist/${{ matrix.preset }}"
+          OUT_DIR="$(pwd)/dist/${{ matrix.target }}-${{ matrix.preset }}"
           mkdir -p "$OUT_DIR"
-          MERGED_BIN="${OUT_DIR}/RoverInput-esp32s3-${{ matrix.preset }}-merged.bin"
+          MERGED_BIN="${OUT_DIR}/RoverInput-${{ matrix.target }}-${{ matrix.preset }}-merged.bin"
           idf.py merge-bin -o "$MERGED_BIN"
-          cp build/RoverInput.bin "${OUT_DIR}/RoverInput-esp32s3-${{ matrix.preset }}-app.bin"
+          cp build/RoverInput.bin "${OUT_DIR}/RoverInput-${{ matrix.target }}-${{ matrix.preset }}-app.bin"
           cp build/bootloader/bootloader.bin "${OUT_DIR}/bootloader.bin"
           cp build/partition_table/partition-table.bin "${OUT_DIR}/partition-table.bin"
           cp build/flash_args "${OUT_DIR}/flash_args"
           (
             cd "$OUT_DIR"
-            sha256sum *.bin > "SHA256SUMS-${{ matrix.preset }}.txt"
+            sha256sum *.bin > "SHA256SUMS-${{ matrix.target }}-${{ matrix.preset }}.txt"
           )
           ls -lh "$OUT_DIR"
 
@@ -124,8 +150,8 @@ jobs:
         if: steps.filter.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: roverinput-esp32s3-${{ matrix.preset }}
-          path: dist/${{ matrix.preset }}/
+          name: roverinput-${{ matrix.target }}-${{ matrix.preset }}
+          path: dist/${{ matrix.target }}-${{ matrix.preset }}/
           retention-days: 30
 
   release:
@@ -138,19 +164,28 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download usb_only firmware artifact
+      - name: Download ESP32-S3 usb_only firmware artifact
         uses: actions/download-artifact@v4
         with:
           name: roverinput-esp32s3-usb_only
-          path: release-assets
+          path: release-artifacts/esp32s3
 
-      - name: Prepare release checksums
+      - name: Download ESP32-S2 usb_only firmware artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: roverinput-esp32s2-usb_only
+          path: release-artifacts/esp32s2
+
+      - name: Prepare release assets & checksums
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p release-assets
+          cp release-artifacts/esp32s3/RoverInput-esp32s3-usb_only-merged.bin release-assets/
+          cp release-artifacts/esp32s2/RoverInput-esp32s2-usb_only-merged.bin release-assets/
           (
             cd release-assets
-            sha256sum RoverInput-esp32s3-usb_only-merged.bin > SHA256SUMS.txt
+            sha256sum RoverInput-*-usb_only-merged.bin > SHA256SUMS.txt
           )
           ls -lh release-assets
 
@@ -160,4 +195,5 @@ jobs:
           generate_release_notes: true
           files: |
             release-assets/RoverInput-esp32s3-usb_only-merged.bin
+            release-assets/RoverInput-esp32s2-usb_only-merged.bin
             release-assets/SHA256SUMS.txt

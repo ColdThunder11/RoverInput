@@ -2,7 +2,11 @@
 
 [English](README.md) | **简体中文**
 
-基于 **ESP32-S3 + ESP-IDF v5.5 (TinyUSB)** 的独立硬件 USB HID 键鼠与 **Xbox 360 (XInput) 手柄** 控制器。  
+<p align="center">
+  <img src="assets/banner.jpg" alt="RoverInput — 硬件键鼠与 Xbox 手柄控制器" width="100%" />
+</p>
+
+基于 **ESP32-S3 + ESP-IDF v5.5 (TinyUSB)** 的独立硬件 USB HID 键鼠与 **Xbox 360 (XInput) 手柄** 控制器，专为 **[Lumine2 的 Fork 项目](https://github.com/ColdThunder11/Lumine2)** 编写的硬件输入伴侣固件（也可通过 18 字节通用二进制协议独立接入其他客户端）。  
 将开发板的 `USB/OTG` 口插入目标主机即可免驱识别为**标准 USB 键盘 + 16-bit 相对鼠标与滚轮 + Xbox 360 手柄（`CONFIG_ROVER_USB_XBOX=y`，默认开启）**，并通过编译配置自由选择指令传输方式：
 
 - **单线 USB 模式（`usb_only`，默认）**：仅插 `USB/OTG` 一根线，同时枚举为 **HID 键盘+鼠标 + 免驱 USB CDC 虚拟串口**，延迟 `< 0.5 ms`，无需配置 Wi-Fi。
@@ -18,8 +22,6 @@
   | --- | :---: | :---: | --- |
   | **ESP32-S3** | ✅ 支持 | ✅ 2.4 GHz | **推荐**（完整支持 USB 键鼠/Xbox 手柄 + Wi-Fi） |
   | **ESP32-S2** | ✅ 支持 | ✅ 2.4 GHz | 支持（单核，支持 USB + Wi-Fi + Xbox） |
-  | **ESP32-P4** | ✅ 支持 | ❌（无板载 Wi-Fi） | 仅支持 USB 模式 |
-  | **ESP32-C3 / C5 / C6** | ❌ **无 USB OTG** | ✅ | **不支持 USB 键鼠/手柄**（硬件仅带固定功能 USB Serial/JTAG，无法运行 TinyUSB 设备栈） |
 - **双 Type-C 接口说明**（常见 ESP32-S3 开发板）：
   - **`UART` / `COM` 口**：连接板载 USB 转串口芯片（CP210x / CH34x），用于**烧录固件和查看 `ESP_LOG` 串口日志**。
   - **`USB` / `OTG` 口**：直连 ESP32-S3 原生 USB 外设（`GPIO19` / `GPIO20`），**必须插这个口**才能向目标主机模拟 USB 键盘与鼠标（以及单线模式下的 USB CDC 串口）。
@@ -32,15 +34,20 @@
 
 如果你只需要**单线 USB 模式（`usb_only`）**，无需在本地安装 ESP-IDF：
 
-1. 前往本仓库的 [GitHub Releases](../../releases) 或 **GitHub Actions** 构建产物，下载 `RoverInput-esp32s3-usb_only-merged.bin`。
+1. 前往本仓库的 [GitHub Releases](../../releases) 或 **GitHub Actions** 构建产物，下载对应芯片的合并镜像：
+   - **ESP32-S3**：`RoverInput-esp32s3-usb_only-merged.bin`
+   - **ESP32-S2**：`RoverInput-esp32s2-usb_only-merged.bin`
 2. 连接开发板的 `UART` 口，将其烧录到 Flash 偏移地址 **`0x0`**：
    - **命令行（`esptool`）**：
      ```bash
      pip install esptool
+     # ESP32-S3
      esptool.py --chip esp32s3 --port COMx --baud 460800 write_flash 0x0 RoverInput-esp32s3-usb_only-merged.bin
+     # ESP32-S2
+     esptool.py --chip esp32s2 --port COMx --baud 460800 write_flash 0x0 RoverInput-esp32s2-usb_only-merged.bin
      ```
      *（Linux / macOS 将 `COMx` 替换为 `/dev/ttyUSB0` 或 `/dev/cu.usbserial-*`。）*
-   - **浏览器在线烧录**：使用 Chrome/Edge 打开 [ESP Web Tool](https://espressif.github.io/esptool-js/)，填写烧录地址 **`0x0`**，选择下载好的 merged `.bin` 文件烧录即可。
+   - **浏览器在线烧录**：使用 Chrome/Edge 打开 [ESP Web Tool](https://espressif.github.io/esptool-js/)，填写烧录地址 **`0x0`**，选择对应芯片的 merged `.bin` 文件烧录即可。
 
 > **关于 Wi-Fi 模式固件**：由于 Wi-Fi 名称与密码通过本地 `sdkconfig.wifi.local` 编译写入，使用 `wifi_only` 或 `dual` 模式请按下方第 3 节在本地编译烧录。
 
@@ -57,7 +64,7 @@
   ```bash
   git clone -b v5.5 --recursive https://github.com/espressif/esp-idf.git ~/esp/esp-idf
   cd ~/esp/esp-idf
-  ./install.sh esp32s3
+  ./install.sh esp32s3,esp32s2
   source ~/esp/esp-idf/export.sh
   ```
 
@@ -68,14 +75,17 @@ cd RoverInput
 ```
 
 > 首次编译时会自动从 Espressif 组件库拉取 `espressif/esp_tinyusb`（`^1.7.0`），请确保首次配置阶段网络畅通。
+>
+> **芯片目标选择（`esp32s3` / `esp32s2`）**：ESP-IDF 会根据 `set-target` 自动加载对应的芯片配置文件（`sdkconfig.defaults.esp32s3` 或 `sdkconfig.defaults.esp32s2`）。若要为 **ESP32-S2** 编译，只需将下方命令中的 `esp32s3` 替换为 `esp32s2` 即可。
 
 ### 3.2 方案 A：单线 USB/OTG 模式（`usb_only`，默认）
 
-单根 `USB/OTG` 线同时提供 **HID 键鼠 + 免驱 USB CDC 虚拟串口**：
+单根 `USB/OTG` 线同时提供 **HID 键鼠 + Xbox 360 手柄 + 免驱 USB CDC 虚拟串口**：
 
 **Windows（ESP-IDF PowerShell）：**
 ```powershell
 Remove-Item -ErrorAction SilentlyContinue sdkconfig, sdkconfig.old
+# 如为 ESP32-S2 编译，将 esp32s3 改为 esp32s2
 idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.usb_only" set-target esp32s3
 idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.usb_only" build
 idf.py -p COMx flash monitor
@@ -84,6 +94,7 @@ idf.py -p COMx flash monitor
 **Linux / macOS：**
 ```bash
 rm -f sdkconfig sdkconfig.old
+# 如为 ESP32-S2 编译，将 esp32s3 改为 esp32s2
 idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.usb_only" set-target esp32s3
 idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.usb_only" build
 idf.py -p /dev/ttyUSB0 flash monitor
@@ -176,9 +187,9 @@ idf.py merge-bin -o RoverInput-esp32s3-merged.bin
 仓库已内置 [`.github/workflows/build.yml`](.github/workflows/build.yml)，支持完整的 CI 验证与自动发布：
 
 - **`protocol-test`**：每次 `push` / `pull_request` 自动运行 `python3 scripts/test_rover_input.py --self-test`，校验 18 字节协议帧与 CRC-8。
-- **`build-firmware`**：使用乐鑫官方容器 `espressif/idf:v5.5` 并行编译 **`usb_only` / `wifi_only` / `dual`** 三套 ESP32-S3 固件（Wi-Fi 预设在 CI 中使用临时占位 SSID，确保完整链接 Wi-Fi + lwIP 协议栈并校验 Flash 体积），输出 `idf.py size` 统计，调用 `idf.py merge-bin` 生成单文件烧录镜像与 `SHA256SUMS`，并上传为构建产物（保留 30 天）。
-- **手动触发（`workflow_dispatch`）**：可在 GitHub 仓库的 **Actions** 页面手动触发构建，并按需选择仅编译某一个预设（`all` / `usb_only` / `wifi_only` / `dual`）。
-- **Tag 自动发布 Release**：推送任意 `v*` 标签后，工作流会自动创建 GitHub Release 并附带开箱即用的 `RoverInput-esp32s3-usb_only-merged.bin` 与 `SHA256SUMS.txt`：
+- **`build-firmware`**：使用乐鑫官方容器 `espressif/idf:v5.5` 并行编译 **6 套固件组合**（**`esp32s3` 与 `esp32s2`** × **`usb_only` / `wifi_only` / `dual`**；Wi-Fi 预设在 CI 中使用临时占位 SSID，确保完整链接 Wi-Fi + lwIP 协议栈并校验 Flash 体积），输出 `idf.py size` 统计，调用 `idf.py merge-bin` 生成单文件 `0x0` 烧录镜像与 `SHA256SUMS`，并上传为构建产物（保留 30 天）。
+- **手动触发（`workflow_dispatch`）**：可在 GitHub 仓库的 **Actions** 页面手动触发构建，并按需筛选 `target`（`all` / `esp32s3` / `esp32s2`）与 `preset`（`all` / `usb_only` / `wifi_only` / `dual`）。
+- **Tag 自动发布 Release**：推送任意 `v*` 标签后，工作流会自动创建 GitHub Release 并附带开箱即用的 `RoverInput-esp32s3-usb_only-merged.bin`、`RoverInput-esp32s2-usb_only-merged.bin` 与 `SHA256SUMS.txt`：
   ```bash
   git tag v1.0.0
   git push origin v1.0.0
@@ -221,7 +232,7 @@ idf.py merge-bin -o RoverInput-esp32s3-merged.bin
 ```json
 {"device":"RoverInput","ver":1,"ip":"192.168.1.200","tcp_port":9000,"vid":"303A","pid":"4005","hid_ready":true}
 ```
-主机客户端（如 Lumine 2 在 `--input-method rover_net` 下）可借此免填 IP 自动发现并连接。
+主机客户端（如 [Lumine2 的 Fork 项目](https://github.com/ColdThunder11/Lumine2)在 `--input-method rover_net` 下）可借此免填 IP 自动发现并连接。
 
 ### 安全防卡键保护
 - **USB CDC 断开（DTR=0）** 或 **TCP 客户端断开 / Wi-Fi 掉线**：立即释放全部按键与鼠标键。
@@ -260,10 +271,14 @@ RoverInput/
 ├── .github/
 │   └── workflows/
 │       └── build.yml              # GitHub Actions CI、多预设编译与 Tag 自动发布
+├── assets/
+│   └── banner.jpg                 # README 封面图
 ├── CMakeLists.txt                 # ESP-IDF 工程入口（启用 MINIMAL_BUILD）
 ├── README.md                      # 英文文档（默认）
 ├── README_CN.md                   # 简体中文文档
-├── sdkconfig.defaults             # 基础默认配置（ESP32-S3, 240MHz, 1000Hz FreeRTOS）
+├── sdkconfig.defaults             # 公共基础默认配置（240MHz, 1000Hz FreeRTOS, 默认开启 Xbox）
+├── sdkconfig.defaults.esp32s3     # ESP32-S3 目标自动加载配置
+├── sdkconfig.defaults.esp32s2     # ESP32-S2 目标自动加载配置（单核）
 ├── sdkconfig.usb_only             # 单线 USB/OTG（HID + CDC）预设
 ├── sdkconfig.wifi_only            # 纯 Wi-Fi 无线（纯 HID）预设
 ├── sdkconfig.dual                 # 双模共存（USB CDC + Wi-Fi）预设
