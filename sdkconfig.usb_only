@@ -1,0 +1,5 @@
+# Preset: Single-cable USB/OTG only (HID keyboard + 16-bit relative mouse + driverless USB CDC)
+CONFIG_ROVER_TRANSPORT_USB_CDC=y
+CONFIG_ROVER_TRANSPORT_WIFI=n
+CONFIG_TINYUSB_CDC_ENABLED=y
+CONFIG_TINYUSB_CDC_COUNT=1

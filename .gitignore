@@ -1,0 +1,17 @@
+# ESP-IDF build & release artifacts
+build/
+dist/
+managed_components/
+dependencies.lock
+
+# Local sdkconfig files (may contain Wi-Fi SSID / password / auth token)
+sdkconfig
+sdkconfig.old
+sdkconfig.wifi.local
+sdkconfig.ci_wifi
+
+# Python / editor cache
+__pycache__/
+*.pyc
+.vscode/
+.idea/

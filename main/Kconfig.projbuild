@@ -1,0 +1,112 @@
+menu "RoverInput Configuration"
+
+    menu "Input Command Transports"
+        config ROVER_TRANSPORT_USB_CDC
+            bool "Enable single-cable USB CDC-ACM virtual serial transport"
+            default y
+            help
+                Expose a driverless USB CDC-ACM virtual COM port alongside the
+                USB HID keyboard and mouse on the same USB/OTG cable.
+                Disable this option in pure Wi-Fi builds to expose only HID
+                keyboard + mouse on the USB port.
+
+        config ROVER_TRANSPORT_WIFI
+            bool "Enable Wi-Fi STA + TCP transport"
+            default n
+            help
+                Connect to a 2.4 GHz Wi-Fi AP and accept RoverInput binary
+                frames over a low-latency TCP_NODELAY socket.
+    endmenu
+
+    menu "Wi-Fi Transport Settings"
+        depends on ROVER_TRANSPORT_WIFI
+
+        config ROVER_WIFI_SSID
+            string "Wi-Fi SSID (2.4 GHz)"
+            default ""
+            help
+                Target 2.4 GHz Wi-Fi network name. Recommended to set in a
+                git-ignored sdkconfig.wifi.local file.
+
+        config ROVER_WIFI_PASSWORD
+            string "Wi-Fi Password"
+            default ""
+            help
+                Target Wi-Fi password. Recommended to set in a git-ignored
+                sdkconfig.wifi.local file.
+
+        config ROVER_WIFI_TCP_PORT
+            int "TCP listen port"
+            range 1024 65535
+            default 9000
+
+        config ROVER_WIFI_DISCOVERY_PORT
+            int "UDP auto-discovery listen port (0 = disabled)"
+            range 0 65535
+            default 9001
+            help
+                UDP port that responds to LAN discovery probes ("ROVER_DISCOVER_V1")
+                with a JSON descriptor containing IP, TCP port, USB VID/PID, and HID status.
+
+        config ROVER_WIFI_MAX_RETRY
+            int "Wi-Fi reconnect retry limit (0 = infinite)"
+            range 0 100
+            default 0
+
+        config ROVER_WIFI_USE_STATIC_IP
+            bool "Use static IPv4 configuration instead of DHCP"
+            default n
+
+        config ROVER_WIFI_STATIC_IP
+            string "Static IPv4 address"
+            depends on ROVER_WIFI_USE_STATIC_IP
+            default "192.168.1.200"
+
+        config ROVER_WIFI_GATEWAY
+            string "Static IPv4 gateway"
+            depends on ROVER_WIFI_USE_STATIC_IP
+            default "192.168.1.1"
+
+        config ROVER_WIFI_NETMASK
+            string "Static IPv4 netmask"
+            depends on ROVER_WIFI_USE_STATIC_IP
+            default "255.255.255.0"
+    endmenu
+
+    menu "USB HID & Safety Settings"
+        config ROVER_USB_VID
+            hex "USB Vendor ID (VID)"
+            default 0x303A
+            help
+                USB VID reported by the composite HID device (0x303A is Espressif).
+
+        config ROVER_USB_PID
+            hex "USB Product ID (PID)"
+            default 0x4005
+            help
+                USB PID reported by RoverInput so host clients can auto-discover
+                the device and exclude it from physical takeover guards if needed.
+
+        config ROVER_USB_MANUFACTURER
+            string "USB Manufacturer string"
+            default "RoverInput"
+
+        config ROVER_USB_PRODUCT
+            string "USB Product string"
+            default "RoverInput USB HID Controller"
+
+        config ROVER_HID_POLL_INTERVAL_MS
+            int "USB HID polling interval (ms, 1 = 1000 Hz)"
+            range 1 10
+            default 1
+
+        config ROVER_WATCHDOG_MS
+            int "Safety watchdog release timeout (ms, 0 = disabled)"
+            range 0 10000
+            default 500
+            help
+                Automatically release all held keyboard keys and mouse buttons if
+                no valid command or heartbeat frame arrives within this timeout.
+    endmenu
+
+endmenu

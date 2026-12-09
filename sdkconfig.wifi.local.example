@@ -1,0 +1,18 @@
+# Copy this file to "sdkconfig.wifi.local" (git-ignored) and fill in your 2.4 GHz Wi-Fi credentials.
+# Build command:
+#   idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.wifi_only;sdkconfig.wifi.local" build
+#
+# To keep BOTH USB CDC and Wi-Fi active simultaneously, omit sdkconfig.wifi_only and set:
+#   CONFIG_ROVER_TRANSPORT_USB_CDC=y
+#   CONFIG_ROVER_TRANSPORT_WIFI=y
+
+CONFIG_ROVER_WIFI_SSID="YOUR_2.4G_WIFI_SSID"
+CONFIG_ROVER_WIFI_PASSWORD="YOUR_WIFI_PASSWORD"
+CONFIG_ROVER_WIFI_TCP_PORT=9000
+CONFIG_ROVER_WIFI_DISCOVERY_PORT=9001
+
+# Optional static IPv4 (recommended so host client IP never changes across reboots)
+# CONFIG_ROVER_WIFI_USE_STATIC_IP=y
+# CONFIG_ROVER_WIFI_STATIC_IP="192.168.1.200"
+# CONFIG_ROVER_WIFI_GATEWAY="192.168.1.1"
+# CONFIG_ROVER_WIFI_NETMASK="255.255.255.0"
